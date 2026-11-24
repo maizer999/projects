@@ -5,8 +5,9 @@ import 'list_screen.dart';
 import 'theme.dart';
 
 class LandingScreen extends StatefulWidget {
-  const LandingScreen({super.key, required this.repo});
+  const LandingScreen({super.key, required this.repo, this.autoJoinCode});
   final ListRepository repo;
+  final String? autoJoinCode;
 
   @override
   State<LandingScreen> createState() => _LandingScreenState();
@@ -15,6 +16,18 @@ class LandingScreen extends StatefulWidget {
 class _LandingScreenState extends State<LandingScreen> {
   final _joinCtrl = TextEditingController();
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final code = widget.autoJoinCode?.trim();
+    if (code != null && code.isNotEmpty) {
+      _joinCtrl.text = code.toUpperCase();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _join();
+      });
+    }
+  }
 
   @override
   void dispose() {

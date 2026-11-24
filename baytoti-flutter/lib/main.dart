@@ -11,7 +11,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final savedId = await ThemeSettings.get();
   BaytiColors.applyPreset(presetById(savedId));
-  runApp(BaytiApp(initialPresetId: savedId));
+  final inviteCode = Uri.base.queryParameters['code'];
+  runApp(BaytiApp(initialPresetId: savedId, initialInviteCode: inviteCode));
 }
 
 abstract class BaytiAppController {
@@ -20,8 +21,13 @@ abstract class BaytiAppController {
 }
 
 class BaytiApp extends StatefulWidget {
-  const BaytiApp({super.key, required this.initialPresetId});
+  const BaytiApp({
+    super.key,
+    required this.initialPresetId,
+    this.initialInviteCode,
+  });
   final String initialPresetId;
+  final String? initialInviteCode;
 
   static BaytiAppController of(BuildContext context) =>
       context.findAncestorStateOfType<_BaytiAppState>()!;
@@ -71,7 +77,10 @@ class _BaytiAppState extends State<BaytiApp> implements BaytiAppController {
           ),
         ),
       ),
-      home: LandingScreen(repo: _repo),
+      home: LandingScreen(
+        repo: _repo,
+        autoJoinCode: widget.initialInviteCode,
+      ),
     );
   }
 }

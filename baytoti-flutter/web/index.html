@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="بيتوتي — تتبع مشتريات البيت ونواقصه">
+
+  <!-- iOS / Android PWA chrome -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="بيتوتي">
+  <meta name="theme-color" content="#2D5A4B">
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="manifest" href="manifest.json">
+
+  <title>بيتوتي</title>
+
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; background: #F7F4EF; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Readex Pro", "Cairo", "Tajawal", system-ui, sans-serif; }
+
+    #loading {
+      position: fixed; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: #F7F4EF; color: #2D5A4B;
+      transition: opacity 400ms ease;
+      z-index: 9999;
+    }
+    #loading.hide { opacity: 0; pointer-events: none; }
+
+    .spinner {
+      width: 40px; height: 40px;
+      border: 3px solid rgba(45, 90, 75, 0.18);
+      border-top-color: #2D5A4B;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #loading .label { margin-top: 14px; font-size: 15px; letter-spacing: 0.3px; opacity: 0.75; }
+  </style>
+</head>
+<body>
+  <div id="loading" aria-live="polite">
+    <div class="spinner" role="status" aria-label="جاري التحميل"></div>
+    <div class="label">جاري تحميل بيتوتي…</div>
+  </div>
+
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var el = document.getElementById('loading');
+      if (!el) return;
+      el.classList.add('hide');
+      setTimeout(function () { el.remove(); }, 500);
+    });
+  </script>
+
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/arabic_text.dart';
 import '../data/models.dart';
@@ -32,12 +35,76 @@ class _ListScreenState extends State<ListScreen> {
   List<WishItem> _wishlist = [];
   ShoppingList? _list;
 
+  final Set<int> _expandedWeeks = {};
+  final Map<int, List<String>> _weekOrder = {};
+
+  String get _weekOrderKey => 'baytoti_archive_order_${widget.listId}';
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await showNamePromptIfNeeded(context);
     });
+    _loadWeekOrder();
+    _expandedWeeks.add(_sundayStart(DateTime.now()).millisecondsSinceEpoch);
+  }
+
+  Future<void> _loadWeekOrder() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_weekOrderKey);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw) as Map<String, dynamic>;
+        decoded.forEach((k, v) {
+          final key = int.tryParse(k);
+          if (key == null) return;
+          _weekOrder[key] =
+              (v as List).map((e) => e.toString()).toList();
+        });
+      } catch (_) {}
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _saveWeekOrder() async {
+    final prefs = await SharedPreferences.getInstance();
+    final map = _weekOrder.map((k, v) => MapEntry(k.toString(), v));
+    await prefs.setString(_weekOrderKey, jsonEncode(map));
+  }
+
+  Future<void> _seedPreviousWeeksDemo() async {
+    final name = await DisplayName.get();
+    final items = <(String, double, PurchaseCategory, int, int)>[
+      ('خبز', 1.20, PurchaseCategory.food, 7, 9),
+      ('حليب', 2.50, PurchaseCategory.food, 8, 11),
+      ('بيض', 3.80, PurchaseCategory.food, 9, 14),
+      ('منظف أرضيات', 4.50, PurchaseCategory.cleaning, 10, 16),
+      ('شامبو', 5.90, PurchaseCategory.other, 11, 10),
+      ('طماطم', 1.80, PurchaseCategory.food, 12, 18),
+      ('أرز', 6.75, PurchaseCategory.food, 14, 10),
+      ('زيت زيتون', 9.20, PurchaseCategory.food, 15, 13),
+      ('صابون', 2.30, PurchaseCategory.cleaning, 16, 15),
+      ('مناديل', 1.90, PurchaseCategory.other, 17, 11),
+      ('دجاج', 7.40, PurchaseCategory.food, 18, 17),
+    ];
+    final now = DateTime.now();
+    for (final (itemName, price, cat, daysAgo, hour) in items) {
+      final d = now.subtract(Duration(days: daysAgo));
+      final date = DateTime(d.year, d.month, d.day, hour);
+      await widget.repo.addPurchase(
+        widget.listId,
+        Purchase(
+          id: ListRepository.generateId(),
+          itemName: itemName,
+          price: price,
+          category: cat,
+          addedByName: name,
+          date: date,
+        ),
+      );
+    }
+    if (mounted) _snack('تمت إضافة بيانات تجريبية للأسابيع السابقة');
   }
 
   bool _inCurrentWeek(DateTime d) {
@@ -194,7 +261,7 @@ class _ListScreenState extends State<ListScreen> {
       return;
     }
     final url =
-        'https://maizer999.github.io/projects/baytoti/invite.html?code=$code';
+        'https://mazier.website/baytoti/invite.html?code=$code';
     await SharePlus.instance.share(
       ShareParams(
         text: 'انضم إلى قائمة بيتي بالرمز: $code\n$url',
@@ -898,13 +965,29 @@ class _ListScreenState extends State<ListScreen> {
           return const Center(child: CircularProgressIndicator());
         }
         if (_purchases.isEmpty) {
-          return const _EmptyState(
-            emoji: '📅',
-            message: 'لا توجد مشتريات مسجّلة بعد',
+          return Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Expanded(
+                child: _EmptyState(
+                  emoji: '📅',
+                  message: 'لا توجد مشتريات مسجّلة بعد',
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 32),
+                child: _pillIconText(
+                  icon: Icons.science_outlined,
+                  label: 'إضافة بيانات تجريبية',
+                  onTap: _seedPreviousWeeksDemo,
+                ),
+              ),
+            ],
           );
         }
 
         final groups = <int, _WeekGroup>{};
+        final byWeek = <int, List<Purchase>>{};
         for (final p in _purchases) {
           final start = _sundayStart(p.date);
           final key = start.millisecondsSinceEpoch;
@@ -913,6 +996,7 @@ class _ListScreenState extends State<ListScreen> {
           g.count += 1;
           if (p.price != null) g.total += p.price!;
           groups[key] = g;
+          (byWeek[key] ??= []).add(p);
         }
         final weeks = groups.values.toList()
           ..sort((a, b) => b.start.compareTo(a.start));
@@ -924,12 +1008,30 @@ class _ListScreenState extends State<ListScreen> {
           child: ListView.separated(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.only(bottom: 100),
-            itemCount: weeks.length,
+            itemCount: weeks.length + 1,
             separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemBuilder: (_, i) {
-              final w = weeks[i];
-              return _historyRow(w,
-                  isCurrent: w.start.millisecondsSinceEpoch == todayKey);
+              if (i == 0) {
+                return Align(
+                  alignment: Alignment.centerRight,
+                  child: _pillIconText(
+                    icon: Icons.science_outlined,
+                    label: 'إضافة بيانات تجريبية',
+                    onTap: _seedPreviousWeeksDemo,
+                  ),
+                );
+              }
+              final w = weeks[i - 1];
+              final key = w.start.millisecondsSinceEpoch;
+              return _historyWeekCard(
+                w,
+                items: _orderedWeekItems(key, byWeek[key] ?? const []),
+                isCurrent: key == todayKey,
+                expanded: _expandedWeeks.contains(key),
+                onToggle: () => setState(() {
+                  if (!_expandedWeeks.remove(key)) _expandedWeeks.add(key);
+                }),
+              );
             },
           ),
         );
@@ -937,96 +1039,251 @@ class _ListScreenState extends State<ListScreen> {
     );
   }
 
-  Widget _historyRow(_WeekGroup w, {required bool isCurrent}) {
+  List<Purchase> _orderedWeekItems(int weekKey, List<Purchase> items) {
+    final saved = _weekOrder[weekKey];
+    if (saved == null || saved.isEmpty) {
+      final sorted = [...items]..sort((a, b) => b.date.compareTo(a.date));
+      return sorted;
+    }
+    final byId = {for (final p in items) p.id: p};
+    final ordered = <Purchase>[];
+    for (final id in saved) {
+      final p = byId.remove(id);
+      if (p != null) ordered.add(p);
+    }
+    final leftovers = byId.values.toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+    return [...leftovers, ...ordered];
+  }
+
+  void _reorderWeekItems(
+      int weekKey, List<Purchase> items, int oldIndex, int newIndex) {
+    final reordered = [...items];
+    final moved = reordered.removeAt(oldIndex);
+    reordered.insert(newIndex, moved);
+    setState(() {
+      _weekOrder[weekKey] = reordered.map((p) => p.id).toList();
+    });
+    _saveWeekOrder();
+  }
+
+  Widget _historyWeekCard(
+    _WeekGroup w, {
+    required List<Purchase> items,
+    required bool isCurrent,
+    required bool expanded,
+    required VoidCallback onToggle,
+  }) {
     final df = DateFormat('d MMM', 'ar');
     final dfYear = DateFormat('d MMM y', 'ar');
     final end = w.start.add(const Duration(days: 6));
     final startStr = df.format(w.start);
     final endStr = dfYear.format(end);
     final label = isCurrent ? 'هذا الأسبوع' : 'أسبوع $startStr';
-    return _itemCard(
-      child: Row(
+    final weekKey = w.start.millisecondsSinceEpoch;
+
+    return Material(
+      color: BaytiColors.itemCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: BaytiColors.line, width: 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: context.bPrimarySoft,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(Icons.calendar_today_rounded,
-                size: 18, color: context.bPrimaryDark),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      label,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 16,
-                        color: BaytiColors.text,
-                      ),
+          InkWell(
+            borderRadius: expanded
+                ? const BorderRadius.vertical(top: Radius.circular(16))
+                : BorderRadius.circular(16),
+            onTap: onToggle,
+            splashColor: BaytiColors.chipHover.withValues(alpha: 0.2),
+            highlightColor: BaytiColors.itemCardHover,
+            child: Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: context.bPrimarySoft,
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    if (isCurrent) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: context.bPrimary,
-                          borderRadius: BorderRadius.circular(999),
+                    child: Icon(Icons.calendar_today_rounded,
+                        size: 18, color: context.bPrimaryDark),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              label,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 16,
+                                color: BaytiColors.text,
+                              ),
+                            ),
+                            if (isCurrent) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: context.bPrimary,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: const Text(
+                                  'جاري',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
-                        child: const Text(
-                          'جاري',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
+                        const SizedBox(height: 4),
+                        Text(
+                          '$startStr — $endStr',
+                          style: const TextStyle(
+                            color: BaytiColors.mutedSoft,
+                            fontSize: 12,
                           ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        '${w.total.toStringAsFixed(2)} د.أ',
+                        style: TextStyle(
+                          color: context.bPrimaryDark,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${w.count} عنصر',
+                        style: const TextStyle(
+                          color: BaytiColors.mutedSoft,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '$startStr — $endStr',
-                  style: const TextStyle(
-                    color: BaytiColors.mutedSoft,
-                    fontSize: 12,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 6),
+                  AnimatedRotation(
+                    turns: expanded ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      color: BaytiColors.mutedSoft,
+                      size: 22,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '${w.total.toStringAsFixed(2)} د.أ',
-                style: TextStyle(
-                  color: context.bPrimaryDark,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 15,
-                ),
+          if (expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+              child: ReorderableListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                itemCount: items.length,
+                onReorderItem: (oldIndex, newIndex) =>
+                    _reorderWeekItems(weekKey, items, oldIndex, newIndex),
+                itemBuilder: (_, i) {
+                  final p = items[i];
+                  return _archiveReorderRow(
+                    key: ValueKey('archive-${p.id}'),
+                    p: p,
+                    index: i,
+                  );
+                },
               ),
-              const SizedBox(height: 2),
-              Text(
-                '${w.count} عنصر',
-                style: const TextStyle(
-                  color: BaytiColors.mutedSoft,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
+            ),
         ],
+      ),
+    );
+  }
+
+  Widget _archiveReorderRow({
+    required Key key,
+    required Purchase p,
+    required int index,
+  }) {
+    final df = DateFormat('d MMM', 'ar');
+    return Padding(
+      key: key,
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: _itemCard(
+        onTap: () => _editPurchase(p),
+        child: Row(
+          children: [
+            ReorderableDragStartListener(
+              index: index,
+              child: const SizedBox(
+                width: 28,
+                height: 36,
+                child: Icon(
+                  Icons.drag_indicator_rounded,
+                  size: 20,
+                  color: BaytiColors.mutedSoft,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            _categoryBadge(p.category),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    p.itemName,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      color: BaytiColors.text,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 2,
+                    children: [
+                      if (p.price != null)
+                        Text(
+                          '${p.price!.toStringAsFixed(2)} د.أ',
+                          style: TextStyle(
+                            color: context.bPrimaryDark,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      Text(p.addedByName, style: _metaStyle),
+                      Text(df.format(p.date), style: _metaStyle),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
