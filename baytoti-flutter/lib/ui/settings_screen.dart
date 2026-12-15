@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../main.dart';
+import 'contact_screen.dart';
 import 'landing_screen.dart';
 import 'list_screen.dart';
 import 'name_prompt.dart';
@@ -70,7 +71,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final code = list.inviteCode;
     if (code == null) return;
     final url =
-        'https://maizer999.github.io/projects/baytoti/invite.html?code=$code';
+        'https://mazier.website/baytoti/invite.html?code=$code';
     final text =
         Uri.encodeComponent('انضم إلى قائمة "${list.name}" في بيتي بالرمز: $code\n$url');
     final uri = Uri.parse('https://wa.me/?text=$text');
@@ -282,6 +283,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const _ThemePickerTile(),
               const _SectionHeader(label: 'عن التطبيق'),
               ListTile(
+                leading: Icon(Icons.support_agent,
+                    color: context.bPrimaryDark),
+                title: const Text('تواصل معنا'),
+                subtitle: Text('الدعم والاقتراحات',
+                    style: TextStyle(color: BaytiColors.muted)),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ContactScreen(),
+                  ),
+                ),
+              ),
+              ListTile(
                 leading: Icon(Icons.info_outline),
                 title: Text('بيتي'),
                 subtitle: Text('1.0.0', style: TextStyle(color: BaytiColors.muted)),
@@ -375,20 +389,30 @@ class _ThemePickerTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = BaytiApp.of(context);
-    final currentId = app.presetId;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          for (final p in baytiPresets)
-            _Swatch(
-              preset: p,
-              selected: p.id == currentId,
-              onTap: () => app.setPreset(p.id),
-            ),
-        ],
-      ),
+    // AnimatedBuilder subscribes to the controller — without this, the
+    // selection indicator never moves because the surrounding StreamBuilder
+    // only rebuilds when the shopping list stream emits.
+    return AnimatedBuilder(
+      animation: app,
+      builder: (ctx, _) {
+        final currentId = app.presetId;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          child: Wrap(
+            spacing: 18,
+            runSpacing: 10,
+            alignment: WrapAlignment.center,
+            children: [
+              for (final p in baytiPresets)
+                _Swatch(
+                  preset: p,
+                  selected: p.id == currentId,
+                  onTap: () => app.setPreset(p.id),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -405,13 +429,13 @@ class _Swatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkResponse(
+    return GestureDetector(
       onTap: onTap,
-      radius: 32,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
             width: 44,
             height: 44,
             decoration: BoxDecoration(
@@ -419,15 +443,15 @@ class _Swatch extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [preset.primary, preset.accent],
+                colors: [preset.primary, preset.primaryDark],
               ),
               border: Border.all(
-                color: selected ? BaytiColors.text : Colors.white,
-                width: selected ? 3 : 2,
+                color: selected ? BaytiColors.text : Colors.transparent,
+                width: 2.5,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: preset.primary.withValues(alpha: 0.25),
+                  color: preset.primary.withValues(alpha: 0.22),
                   blurRadius: 6,
                   offset: const Offset(0, 2),
                 ),
@@ -442,7 +466,7 @@ class _Swatch extends StatelessWidget {
             preset.label,
             style: TextStyle(
               fontSize: 11,
-              color: BaytiColors.muted,
+              color: selected ? BaytiColors.text : BaytiColors.muted,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
             ),
           ),

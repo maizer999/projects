@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Baytoti — Gap Analysis (Current State)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#121A26; --surface:#1A2433; --surface-2:#202C3E;
+    --ink:#E4EAF3; --muted:#9AA8BE; --line:#2A374B;
+    --bar:#4A6696; --accent:#7F9CCB; --teal:#5CB8B0; --soft:#1C3336;
+    --ok:#5CB8B0; --warn:#F2B35C; --danger:#E27A7A;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Readex Pro",system-ui,sans-serif;
+    padding:32px 20px; line-height:1.7;
+  }
+  .wrap{max-width:1040px; margin:0 auto}
+  h1{font-size:28px; margin:0 0 6px; font-weight:600}
+  .sub{color:var(--muted); margin:0 0 24px; font-size:14px}
+  .sub a{color:var(--accent)}
+  section{
+    background:var(--surface); border:1px solid var(--line); border-radius:14px;
+    padding:20px 22px; margin:0 0 18px;
+  }
+  section h2{margin:0 0 14px; font-size:18px; font-weight:600}
+  section h3{margin:16px 0 8px; font-size:15px; color:var(--muted); font-weight:500}
+  table{width:100%; border-collapse:collapse; margin:4px 0 0; font-size:14px}
+  th,td{padding:10px 12px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top}
+  th{color:var(--muted); font-weight:500; font-size:13px; background:var(--surface-2)}
+  tr:last-child td{border-bottom:none}
+  code{
+    background:var(--surface-2); border:1px solid var(--line); padding:1px 6px;
+    border-radius:6px; font-size:12.5px; font-family:"SF Mono","Menlo",monospace;
+    display:inline-block;
+  }
+  .status{
+    font-size:11.5px; padding:3px 10px; border-radius:999px;
+    font-weight:500; white-space:nowrap; display:inline-block;
+  }
+  .status.ok{background:rgba(92,184,176,.15); color:var(--teal); border:1px solid rgba(92,184,176,.35)}
+  .status.partial{background:rgba(242,179,92,.14); color:var(--warn); border:1px solid rgba(242,179,92,.35)}
+  .status.missing{background:rgba(226,122,122,.14); color:var(--danger); border:1px solid rgba(226,122,122,.35)}
+  .status.v2{background:rgba(127,156,203,.14); color:var(--accent); border:1px solid rgba(127,156,203,.35)}
+  .legend{display:flex; flex-wrap:wrap; gap:10px; margin:6px 0 18px; font-size:13px; color:var(--muted)}
+  .summary{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-top:4px}
+  .card{background:var(--surface-2); border:1px solid var(--line); border-radius:10px; padding:12px 14px}
+  .card .n{font-size:22px; font-weight:600; margin:2px 0}
+  .card .l{font-size:12.5px; color:var(--muted)}
+  .pri{
+    display:inline-block; font-size:10.5px; padding:1px 6px; border-radius:5px;
+    background:var(--surface-2); color:var(--muted); margin-left:6px;
+  }
+  .pri.p1{background:rgba(226,122,122,.14); color:var(--danger)}
+  .pri.p2{background:rgba(242,179,92,.14); color:var(--warn)}
+  .pri.p3{background:rgba(127,156,203,.14); color:var(--accent)}
+  .note{
+    background:rgba(242,179,92,.08); border:1px solid rgba(242,179,92,.3);
+    border-radius:10px; padding:12px 14px; margin:12px 0;
+    font-size:13.5px; color:var(--ink);
+  }
+  .note b{color:var(--warn)}
+  .foot{color:var(--muted); font-size:13px; margin-top:20px; text-align:center}
+  ol li{margin-bottom:8px}
+  ol li strong{color:var(--teal)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Baytoti — Gap Analysis (Current State)</h1>
+<p class="sub">An updated, English-language snapshot of what's actually in <code>baytoti-flutter/</code> as of 2026-12-14, replacing the outdated <a href="GAP_ANALYSIS.html">GAP_ANALYSIS.html</a> from 2026-11-13. Verified directly against <code>lib/</code> and <code>pubspec.yaml</code>.</p>
+
+<section>
+  <h2>Snapshot</h2>
+  <div class="summary">
+    <div class="card"><div class="l">Fully done</div><div class="n" style="color:var(--teal)">22</div></div>
+    <div class="card"><div class="l">Partial</div><div class="n" style="color:var(--warn)">3</div></div>
+    <div class="card"><div class="l">Missing (MVP)</div><div class="n" style="color:var(--danger)">8</div></div>
+    <div class="card"><div class="l">V2 scope</div><div class="n" style="color:var(--accent)">7</div></div>
+  </div>
+  <div class="legend" style="margin-top:14px">
+    <span class="status ok">✓ shipped</span>
+    <span class="status partial">◐ partial</span>
+    <span class="status missing">✗ missing</span>
+    <span class="status v2">⬡ v2</span>
+  </div>
+</section>
+
+<div class="note">
+  <b>Architecture note.</b> The original study assumed Firestore as the data backend. In reality, the app now uses a <b>PHP + MariaDB API</b> at <code>https://mazier.website/api/</code> with a 4s poll + event-driven poke pattern. Firestore is used <i>only</i> to store short invite codes (4-digit → 6-char mapping). "Firestore Security Rules" items from the old gap analysis no longer apply — authorization must live in the PHP backend.
+</div>
+
+<section>
+  <h2>1 · Foundations</h2>
+  <table>
+    <tr><th>Feature</th><th>Status</th><th>Evidence</th></tr>
+    <tr><td>Flutter + Firebase, Arabic RTL</td><td><span class="status ok">✓</span></td><td><code>pubspec.yaml</code> + <code>Directionality(rtl)</code> in <code>main.dart</code></td></tr>
+    <tr><td>Single shared household list</td><td><span class="status ok">✓</span></td><td><code>ShoppingList</code> model, server-side id</td></tr>
+    <tr><td>Firebase Anonymous Auth</td><td><span class="status ok">✓</span></td><td><code>firebase_auth: ^7.1.0</code> + <code>signInAnonymously()</code> in <code>main.dart:26</code></td></tr>
+    <tr><td>Jordanian Dinar, 3 decimals (<code>1.250</code>)</td><td><span class="status ok">✓</span></td><td><code>price.toStringAsFixed(3)</code> in <code>purchase_dialog.dart</code></td></tr>
+    <tr><td>Real-time sync</td><td><span class="status ok">✓</span></td><td>Poll(4s) + poke bus in <code>repository.dart:158</code> — different from Firestore but functional</td></tr>
+    <tr><td>Web / PWA build</td><td><span class="status ok">✓</span></td><td>Shipped in commit <code>883963f</code> (web + GitHub Actions deploy)</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>2 · Screens</h2>
+  <table>
+    <tr><th>Feature</th><th>Status</th><th>Evidence</th></tr>
+    <tr><td>Landing screen (create / join list)</td><td><span class="status ok">✓</span></td><td><code>landing_screen.dart</code></td></tr>
+    <tr><td>Rename list</td><td><span class="status ok">✓</span></td><td>Exposed in <code>settings_screen.dart</code></td></tr>
+    <tr><td>Share link button</td><td><span class="status ok">✓</span></td><td><code>share_plus</code> + WhatsApp intent</td></tr>
+    <tr><td>First-run name prompt</td><td><span class="status ok">✓</span></td><td><code>name_prompt.dart</code> + <code>DisplayName</code></td></tr>
+    <tr><td>Purchases tab: name, price, category, date, added-by</td><td><span class="status ok">✓</span></td><td><code>Purchase</code> model + <code>list_screen.dart</code></td></tr>
+    <tr><td>"This week" / "All" filter</td><td><span class="status ok">✓</span></td><td><code>list_screen.dart</code></td></tr>
+    <tr><td>Optional note field on items</td><td><span class="status ok">✓</span></td><td><code>Purchase.note</code> in <code>models.dart</code></td></tr>
+    <tr><td>Inline price input (no popup)</td><td><span class="status ok">✓</span></td><td>Recent commits <code>b0d2d3c</code>, <code>df5839d</code></td></tr>
+    <tr><td>Empty states</td><td><span class="status ok">✓</span></td><td>Compact empty state added in <code>5ad26c7</code></td></tr>
+    <tr><td>Need → Purchase flow (checkbox → price)</td><td><span class="status ok">✓</span></td><td><code>list_screen.dart</code></td></tr>
+    <tr><td><b>Undo</b> on accidental need → purchase</td><td><span class="status missing">✗</span></td><td>No <code>SnackBarAction</code> for undo anywhere in <code>lib/</code></td></tr>
+    <tr><td>Weekly history tab with reorder</td><td><span class="status ok">✓</span></td><td><code>_WeekGroup</code> in <code>list_screen.dart</code></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>3 · Smart product catalog</h2>
+  <table>
+    <tr><th>Feature</th><th>Status</th><th>Evidence</th></tr>
+    <tr><td>Arabic product catalog with JOD prices</td><td><span class="status ok">✓</span></td><td><code>product_catalog.dart</code> (~20 items) + remote <code>products.json</code></td></tr>
+    <tr><td>Autocomplete + price autofill</td><td><span class="status ok">✓</span></td><td><code>ProductAutocomplete</code> widget in <code>purchase_dialog.dart</code></td></tr>
+    <tr><td>Household-level most-used counter</td><td><span class="status ok">✓</span></td><td>Backend endpoint <code>/lists/{id}/stats</code> + <code>ProductStat</code> model</td></tr>
+    <tr><td>Arabic normalization (أ/إ/آ → ا, ى → ي)</td><td><span class="status ok">✓</span></td><td><code>arabic_text.dart</code></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>4 · Sharing &amp; members</h2>
+  <table>
+    <tr><th>Feature</th><th>Status</th><th>Evidence</th></tr>
+    <tr><td>Short invite code via WhatsApp</td><td><span class="status ok">✓</span></td><td>6-char HTTP code + 4-digit Firebase quick-code (<code>firebase_share_repo.dart</code>)</td></tr>
+    <tr><td>Members screen</td><td><span class="status ok">✓</span></td><td><code>members_screen.dart</code> + <code>ui/sharing/</code></td></tr>
+    <tr><td>Owner removes members</td><td><span class="status ok">✓</span></td><td><code>DELETE /lists/{id}/members/{name}</code> — owner-only check in <code>settings_screen.dart:296</code></td></tr>
+    <tr><td>Role separation (viewer / editor)</td><td><span class="status missing">✗</span></td><td>Anyone with the code becomes a full editor — no view-only role</td></tr>
+    <tr><td>Revoke / rotate invite code</td><td><span class="status partial">◐</span></td><td>Firebase quick-code revocable; 6-char HTTP invite is permanent</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>5 · Security &amp; quality</h2>
+  <table>
+    <tr><th>Feature</th><th>Status</th><th>Evidence</th></tr>
+    <tr><td>Firebase Anonymous Auth</td><td><span class="status ok">✓</span></td><td><code>main.dart</code></td></tr>
+    <tr><td>Real user accounts (email / OTP)</td><td><span class="status missing">✗</span></td><td>No <code>lib/ui/auth/</code> directory. Identity = display name only</td></tr>
+    <tr><td>Backend authorization (uid-scoped)</td><td><span class="status missing">✗</span></td><td>PHP API accepts any request with a valid list id + name. No token / uid check</td></tr>
+    <tr><td>Offline-first mutation queue</td><td><span class="status missing">✗</span></td><td>Mutations fail silently when network is down</td></tr>
+    <tr><td>Duplicate-item detection</td><td><span class="status ok">✓</span></td><td>Same-day duplicate warning dialog in <code>list_screen.dart</code></td></tr>
+    <tr><td>Archive old purchases (90 days)</td><td><span class="status ok">✓</span></td><td><code>POST /lists/{id}/purchases/archive-older</code> wired in <code>settings_screen.dart</code></td></tr>
+    <tr><td>Unit / widget tests</td><td><span class="status missing">✗</span></td><td><code>test/widget_test.dart</code> is still a stub</td></tr>
+    <tr><td>Error reporting to user</td><td><span class="status partial">◐</span></td><td>Generic SnackBars; no detailed messages or retry</td></tr>
+    <tr><td>Configurable API base URL</td><td><span class="status missing">✗</span></td><td>Hard-coded <code>https://mazier.website/api</code> at <code>repository.dart:18</code></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>6 · Code health</h2>
+  <table>
+    <tr><th>Item</th><th>Status</th><th>Evidence</th></tr>
+    <tr><td>Split <code>list_screen.dart</code> (1,756 lines) into per-tab widgets</td><td><span class="status missing">✗</span></td><td>Still a god-file: 3 tabs + dialogs + week grouping in one class</td></tr>
+    <tr><td>Central state management (Riverpod / Bloc)</td><td><span class="status missing">✗</span></td><td>Mix of <code>ChangeNotifier</code> + <code>StreamBuilder</code>, no container</td></tr>
+    <tr><td>i18n framework</td><td><span class="status missing">✗</span></td><td>Arabic strings are hard-coded; <code>flutter_localizations</code> not set up for arb</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>7 · Version 2 scope <span class="pri p1">P1</span><span class="pri p2">P2</span><span class="pri p3">P3</span></h2>
+  <p style="color:var(--muted); margin:0 0 10px; font-size:13.5px">From the original v2 requirements doc — items still outside the current MVP.</p>
+  <table>
+    <tr><th>Feature</th><th>Priority</th><th>Status</th></tr>
+    <tr><td>Household id linking family members</td><td><span class="pri p1">P1</span></td><td><span class="status v2">⬡</span></td></tr>
+    <tr><td>Phone OTP or email magic link login</td><td><span class="pri p1">P1</span></td><td><span class="status v2">⬡</span></td></tr>
+    <tr><td>Encrypted deep-link invite via <code>wa.me</code></td><td><span class="pri p1">P1</span></td><td><span class="status v2">⬡</span></td></tr>
+    <tr><td>Scheduled weekly report (Cloud Function)</td><td><span class="pri p2">P2</span></td><td><span class="status v2">⬡</span></td></tr>
+    <tr><td>Monthly spending charts</td><td><span class="pri p2">P2</span></td><td><span class="status v2">⬡</span></td></tr>
+    <tr><td>Learn manually-added items for future suggestions</td><td><span class="pri p2">P2</span></td><td><span class="status v2">⬡</span></td></tr>
+    <tr><td>Budget limit per category / month</td><td><span class="pri p3">P3</span></td><td><span class="status v2">⬡</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Recommended next 5 steps</h2>
+  <ol>
+    <li><strong>Undo on need → purchase.</strong> A <code>SnackBar</code> with an "Undo" action in <code>list_screen.dart</code>. Smallest reward-to-effort ratio in the backlog.</li>
+    <li><strong>Email / password login (Firebase Auth).</strong> <code>firebase_auth</code> is already a dependency. Add <code>lib/ui/auth/</code> + <code>AuthGate</code> and attach the UID to API requests as <code>X-User-UID</code>.</li>
+    <li><strong>Backend authorization.</strong> Validate <code>X-User-UID</code> on every PHP endpoint and reject requests from UIDs that aren't in the list's members.</li>
+    <li><strong>Offline queue.</strong> Persist pending mutations in SharedPreferences, replay on reconnect, show a "syncing…" indicator.</li>
+    <li><strong>Split <code>list_screen.dart</code>.</strong> Extract <code>NeedsTab</code>, <code>PurchasesTab</code>, <code>HistoryTab</code> into separate files before adding more features.</li>
+  </ol>
+</section>
+
+<p class="foot">Last updated: 2026-12-14 · Supersedes <a href="GAP_ANALYSIS.html">GAP_ANALYSIS.html</a> (2026-11-13)</p>
+
+</div>
+</body>
+</html>

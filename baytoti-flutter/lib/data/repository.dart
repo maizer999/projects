@@ -1,47 +1,29 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math';
 
-import 'package:http/http.dart' as http;
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../ui/name_prompt.dart';
+import 'firebase_share_repo.dart';
 import 'models.dart';
 
-/// HTTP-backed list repository against the Baytoti PHP API.
+/// Firestore-backed list repository. The entire app runs on this: lists live
+/// at `/lists/{listId}`, with `purchases` and `wishes` subcollections. All
+/// `watch*` methods stream realtime updates via Firestore snapshots; no
+/// polling and no [refresh] round-trip is required.
 ///
-/// Realtime is simulated by polling (every [_pollInterval]) plus a per-list
-/// "poke" stream that each mutation fires to force an immediate refresh on
-/// any active watcher. Both purchases and wishes sync across devices.
+/// Access is open-by-listId — anyone who knows the id (or a share-code that
+/// resolves to it) can read and write. Short-code mapping goes through
+/// [FirebaseShareRepo] which stores `code → listId` under `baytotiShareCodes`.
 class ListRepository {
   ListRepository({
-    http.Client? client,
-    this.baseUrl = 'https://mazier.website/api',
-  }) : _client = client ?? http.Client();
+    FirebaseFirestore? firestore,
+    FirebaseShareRepo? share,
+  })  : _db = firestore ?? FirebaseFirestore.instance,
+        _share = share ?? FirebaseShareRepo();
 
-  final http.Client _client;
-  final String baseUrl;
-
-  static const Duration _pollInterval = Duration(seconds: 4);
-
-  // Mutation poke bus — one per listId.
-  final Map<String, StreamController<void>> _pokes = {};
-
-  StreamController<void> _pokeFor(String listId) => _pokes.putIfAbsent(
-        listId,
-        () => StreamController<void>.broadcast(),
-      );
-
-  void _poke(String listId) {
-    final c = _pokes[listId];
-    if (c != null && !c.isClosed) c.add(null);
-  }
-
-  /// Fires an immediate refresh on all active watchers for [listId] and
-  /// resolves once the typical round-trip has settled. Used by pull-to-refresh.
-  Future<void> refresh(String listId) async {
-    _poke(listId);
-    await Future<void>.delayed(const Duration(milliseconds: 600));
-  }
+  final FirebaseFirestore _db;
+  final FirebaseShareRepo _share;
 
   static String generateId([int length = 10]) {
     const chars =
@@ -56,72 +38,41 @@ class ListRepository {
     return List.generate(6, (_) => chars[r.nextInt(chars.length)]).join();
   }
 
-  // ─── HTTP helpers ─────────────────────────────────────────────────────────
+  CollectionReference<Map<String, dynamic>> get _lists => _db.collection('lists');
+  DocumentReference<Map<String, dynamic>> _list(String id) => _lists.doc(id);
+  CollectionReference<Map<String, dynamic>> _purchases(String id) =>
+      _list(id).collection('purchases');
+  CollectionReference<Map<String, dynamic>> _wishes(String id) =>
+      _list(id).collection('wishes');
 
-  Uri _u(String path) => Uri.parse('$baseUrl$path');
-
-  static const _jsonHeaders = {'Content-Type': 'application/json'};
-
-  Future<Map<String, dynamic>?> _get(String path) async {
-    final r = await _client.get(_u(path));
-    if (r.statusCode == 404) return null;
-    _ensureOk(r);
-    return jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
-  }
-
-  Future<List<dynamic>> _getArray(String path) async {
-    final r = await _client.get(_u(path));
-    _ensureOk(r);
-    return jsonDecode(utf8.decode(r.bodyBytes)) as List<dynamic>;
-  }
-
-  Future<Map<String, dynamic>> _post(
-      String path, Map<String, dynamic> body) async {
-    final r = await _client.post(_u(path),
-        headers: _jsonHeaders, body: jsonEncode(body));
-    _ensureOk(r);
-    if (r.bodyBytes.isEmpty) return const {};
-    return jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
-  }
-
-  Future<Map<String, dynamic>> _put(
-      String path, Map<String, dynamic> body) async {
-    final r = await _client.put(_u(path),
-        headers: _jsonHeaders, body: jsonEncode(body));
-    _ensureOk(r);
-    if (r.bodyBytes.isEmpty) return const {};
-    return jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, dynamic>;
-  }
-
-  Future<void> _delete(String path) async {
-    final r = await _client.delete(_u(path));
-    _ensureOk(r);
-  }
-
-  void _ensureOk(http.Response r) {
-    if (r.statusCode >= 200 && r.statusCode < 300) return;
-    throw ApiException(r.statusCode, utf8.decode(r.bodyBytes));
-  }
+  /// Kept for API compatibility with the old HTTP repo; realtime streams
+  /// already deliver changes, so there's nothing to re-poll.
+  Future<void> refresh(String listId) async {}
 
   // ─── Lists ────────────────────────────────────────────────────────────────
 
   Future<ShoppingList> createList({String? name, String? ownerName}) async {
     final owner = ownerName ?? await DisplayName.get();
-    final j = await _post('/lists', {
-      if (name != null && name.isNotEmpty) 'name': name,
+    final id = generateId();
+    final code = generateInviteCode();
+    final data = <String, dynamic>{
+      'id': id,
+      'name': (name != null && name.isNotEmpty) ? name : 'بيت العائلة',
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
       'ownerName': owner,
-    });
-    return ShoppingList.fromJson(j);
+      'members': [owner],
+      'inviteCode': code,
+    };
+    await _list(id).set(data);
+    return ShoppingList.fromJson(data);
   }
 
   Future<ShoppingList?> getList(String listId) async {
-    final j = await _get('/lists/$listId');
-    return j == null ? null : ShoppingList.fromJson(j);
+    final snap = await _list(listId).get();
+    if (!snap.exists) return null;
+    return ShoppingList.fromJson(snap.data()!);
   }
 
-  /// Legacy convenience used by [LandingScreen] — tries to fetch, creates
-  /// if missing. Note: the server generates its own id, so a newly-created
-  /// list will not have [listId] as its id.
   Future<ShoppingList> getOrCreate(String listId, {String? defaultName}) async {
     final existing = await getList(listId);
     if (existing != null) return existing;
@@ -129,159 +80,171 @@ class ListRepository {
   }
 
   Future<ShoppingList?> findByInviteCode(String code) async {
-    final j = await _get('/lists/by-invite/${code.toUpperCase()}');
-    return j == null ? null : ShoppingList.fromJson(j);
+    final trimmed = code.trim().toUpperCase();
+    if (trimmed.isEmpty) return null;
+    final q =
+        await _lists.where('inviteCode', isEqualTo: trimmed).limit(1).get();
+    if (q.docs.isEmpty) return null;
+    return ShoppingList.fromJson(q.docs.first.data());
   }
 
+  /// Resolves [code] to a list and adds the current user as a member.
+  /// Accepts short digit-only share codes (via [FirebaseShareRepo]) and the
+  /// legacy 6-character alphanumeric `inviteCode` stored on the list doc.
   Future<ShoppingList?> joinViaCode(String code) async {
-    final list = await findByInviteCode(code);
-    if (list == null) return null;
+    final trimmed = code.trim();
+    if (trimmed.isEmpty) return null;
+
+    String? listId;
+    if (RegExp(r'^[0-9]{4,8}$').hasMatch(trimmed)) {
+      try {
+        listId = await _share.resolveCode(trimmed);
+      } catch (_) {
+        listId = null;
+      }
+    }
+    if (listId == null) {
+      final match = await findByInviteCode(trimmed);
+      if (match == null) return null;
+      listId = match.id;
+    }
+
     final name = await DisplayName.get();
-    final j = await _post('/lists/${list.id}/join', {'name': name});
-    _poke(list.id);
-    return ShoppingList.fromJson(j);
+    await _list(listId).update({
+      'members': FieldValue.arrayUnion([name]),
+    });
+    return getList(listId);
   }
 
   Future<void> removeMember(String listId, String memberName) async {
-    await _delete(
-        '/lists/$listId/members/${Uri.encodeComponent(memberName)}');
-    _poke(listId);
+    await _list(listId).update({
+      'members': FieldValue.arrayRemove([memberName]),
+    });
   }
 
   Future<void> renameList(String listId, String name) async {
-    await _put('/lists/$listId', {'name': name});
-    _poke(listId);
+    await _list(listId).update({'name': name});
   }
 
-  // ─── Polling watchers ─────────────────────────────────────────────────────
-
-  Stream<T> _poll<T>(String listId, Future<T> Function() fetch) {
-    late StreamController<T> ctl;
-    Timer? timer;
-    StreamSubscription<void>? pokeSub;
-    var inflight = false;
-
-    Future<void> tick() async {
-      if (inflight || ctl.isClosed) return;
-      inflight = true;
-      try {
-        final v = await fetch();
-        if (!ctl.isClosed) ctl.add(v);
-      } catch (e, s) {
-        if (!ctl.isClosed) ctl.addError(e, s);
-      } finally {
-        inflight = false;
-      }
-    }
-
-    ctl = StreamController<T>(
-      onListen: () {
-        tick();
-        timer = Timer.periodic(_pollInterval, (_) => tick());
-        pokeSub = _pokeFor(listId).stream.listen((_) => tick());
-      },
-      onCancel: () async {
-        timer?.cancel();
-        await pokeSub?.cancel();
-      },
-    );
-    return ctl.stream;
-  }
+  // ─── Watchers (realtime) ──────────────────────────────────────────────────
 
   Stream<ShoppingList?> watchList(String listId) {
-    return _poll(listId, () => getList(listId));
+    return _list(listId).snapshots().map((snap) {
+      if (!snap.exists) return null;
+      return ShoppingList.fromJson(snap.data()!);
+    });
   }
 
   Stream<List<Purchase>> watchPurchases(
     String listId, {
     bool includeArchived = false,
   }) {
-    return _poll(listId, () async {
-      final arr = await _getArray(
-          '/lists/$listId/purchases${includeArchived ? '?includeArchived=1' : ''}');
-      final items = arr
-          .map((e) => Purchase.fromJson(e as Map<String, dynamic>))
-          .toList();
-      if (includeArchived) return items;
-      return items.where((p) => !p.archived).toList();
+    return _purchases(listId).snapshots().map((snap) {
+      final items =
+          snap.docs.map((d) => Purchase.fromJson(d.data())).toList();
+      final filtered =
+          includeArchived ? items : items.where((p) => !p.archived).toList();
+      filtered.sort((a, b) => b.date.compareTo(a.date));
+      return filtered;
     });
   }
 
   Stream<List<Purchase>> watchArchive(String listId) {
-    return _poll(listId, () async {
-      final arr =
-          await _getArray('/lists/$listId/purchases?includeArchived=1');
-      return arr
-          .map((e) => Purchase.fromJson(e as Map<String, dynamic>))
-          .where((p) => p.archived)
-          .toList();
+    return _purchases(listId)
+        .where('archived', isEqualTo: true)
+        .snapshots()
+        .map((snap) {
+      final items =
+          snap.docs.map((d) => Purchase.fromJson(d.data())).toList();
+      items.sort((a, b) => b.date.compareTo(a.date));
+      return items;
     });
   }
 
   Stream<List<ProductStat>> watchTopStats(String listId, {int limit = 10}) {
-    return _poll(listId, () async {
-      final arr = await _getArray('/lists/$listId/stats?limit=$limit');
-      return arr
-          .map((e) => ProductStat.fromJson(e as Map<String, dynamic>))
+    return _purchases(listId).snapshots().map((snap) {
+      final counts = <String, int>{};
+      final lastUsed = <String, DateTime>{};
+      for (final doc in snap.docs) {
+        final p = Purchase.fromJson(doc.data());
+        final name = p.itemName.trim();
+        if (name.isEmpty) continue;
+        counts[name] = (counts[name] ?? 0) + 1;
+        final prev = lastUsed[name];
+        if (prev == null || p.date.isAfter(prev)) lastUsed[name] = p.date;
+      }
+      final stats = counts.entries
+          .map(
+            (e) => ProductStat(
+              id: e.key,
+              name: e.key,
+              count: e.value,
+              lastUsed: lastUsed[e.key],
+            ),
+          )
           .toList();
+      stats.sort((a, b) {
+        if (a.count != b.count) return b.count.compareTo(a.count);
+        final al = a.lastUsed ?? DateTime.fromMillisecondsSinceEpoch(0);
+        final bl = b.lastUsed ?? DateTime.fromMillisecondsSinceEpoch(0);
+        return bl.compareTo(al);
+      });
+      return stats.take(limit).toList();
     });
   }
 
   // ─── Purchases ────────────────────────────────────────────────────────────
 
   Future<void> addPurchase(String listId, Purchase p) async {
-    await _post('/lists/$listId/purchases', p.toJson());
-    _poke(listId);
+    await _purchases(listId).doc(p.id).set(p.toJson());
   }
 
   Future<void> updatePurchase(String listId, Purchase p) async {
-    await _put('/lists/$listId/purchases/${p.id}', p.toJson());
-    _poke(listId);
+    await _purchases(listId).doc(p.id).set(p.toJson());
   }
 
   Future<void> archivePurchase(String listId, String id, bool archived) async {
-    await _put('/lists/$listId/purchases/$id', {'archived': archived});
-    _poke(listId);
+    await _purchases(listId).doc(id).update({'archived': archived});
   }
 
   Future<void> archiveOlderThan(String listId, DateTime cutoff) async {
-    await _post('/lists/$listId/purchases/archive-older', {
-      'cutoff': cutoff.toUtc().toIso8601String(),
-    });
-    _poke(listId);
+    final cutoffIso = cutoff.toUtc().toIso8601String();
+    final snap = await _purchases(listId).get();
+    final batch = _db.batch();
+    var touched = 0;
+    for (final doc in snap.docs) {
+      final data = doc.data();
+      final dateStr = data['date'] as String?;
+      if (dateStr == null) continue;
+      final isArchived = data['archived'] == true;
+      if (!isArchived && dateStr.compareTo(cutoffIso) < 0) {
+        batch.update(doc.reference, {'archived': true});
+        touched++;
+      }
+    }
+    if (touched > 0) await batch.commit();
   }
 
   Future<void> deletePurchase(String listId, String id) async {
-    await _delete('/lists/$listId/purchases/$id');
-    _poke(listId);
+    await _purchases(listId).doc(id).delete();
   }
 
-  // ─── Wishlist (server-synced) ─────────────────────────────────────────────
+  // ─── Wishlist ─────────────────────────────────────────────────────────────
 
   Stream<List<WishItem>> watchWishlist(String listId) {
-    return _poll(listId, () async {
-      final arr = await _getArray('/lists/$listId/wishes');
-      return arr
-          .map((e) => WishItem.fromJson(e as Map<String, dynamic>))
-          .toList();
+    return _wishes(listId).snapshots().map((snap) {
+      final items =
+          snap.docs.map((d) => WishItem.fromJson(d.data())).toList();
+      items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return items;
     });
   }
 
   Future<void> addWish(String listId, WishItem w) async {
-    await _post('/lists/$listId/wishes', w.toJson());
-    _poke(listId);
+    await _wishes(listId).doc(w.id).set(w.toJson());
   }
 
   Future<void> deleteWish(String listId, String id) async {
-    await _delete('/lists/$listId/wishes/$id');
-    _poke(listId);
+    await _wishes(listId).doc(id).delete();
   }
-}
-
-class ApiException implements Exception {
-  ApiException(this.statusCode, this.body);
-  final int statusCode;
-  final String body;
-  @override
-  String toString() => 'ApiException($statusCode): $body';
 }

@@ -56,8 +56,7 @@ class _LandingScreenState extends State<LandingScreen> {
     if (raw.isEmpty) return;
     setState(() => _busy = true);
     try {
-      final code = _extractCode(raw);
-      final joined = await widget.repo.joinViaCode(code);
+      final joined = await widget.repo.joinViaCode(_extractCode(raw));
       if (!mounted) return;
       if (joined == null) {
         ScaffoldMessenger.of(context).showSnackBar(

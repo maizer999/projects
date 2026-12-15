@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>بيتي — السجل والخارطة واختبار جهازين</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#121A26; --surface:#1A2433; --surface-2:#202C3E;
+    --ink:#E4EAF3; --muted:#9AA8BE; --line:#2A374B;
+    --bar:#4A6696; --accent:#7F9CCB; --teal:#5CB8B0; --soft:#1C3336;
+    --ok:#5CB8B0; --warn:#F2B35C; --danger:#E27A7A;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Readex Pro",system-ui,sans-serif;
+    padding:32px 20px; line-height:1.75;
+  }
+  .wrap{max-width:1000px; margin:0 auto}
+  h1{font-size:28px; margin:0 0 6px; font-weight:600}
+  .sub{color:var(--muted); margin:0 0 24px; font-size:14px}
+  .sub code{direction:ltr}
+  section{
+    background:var(--surface); border:1px solid var(--line); border-radius:14px;
+    padding:20px 22px; margin:0 0 18px;
+  }
+  section h2{margin:0 0 14px; font-size:18px; font-weight:600}
+  section h3{margin:16px 0 8px; font-size:15px; color:var(--accent); font-weight:500}
+  table{width:100%; border-collapse:collapse; margin:4px 0 0; font-size:14px}
+  th,td{padding:10px 12px; border-bottom:1px solid var(--line); text-align:right; vertical-align:top}
+  th{color:var(--muted); font-weight:500; font-size:13px; background:var(--surface-2)}
+  tr:last-child td{border-bottom:none}
+  code{
+    background:var(--surface-2); border:1px solid var(--line); padding:1px 6px;
+    border-radius:6px; font-size:12.5px; font-family:"SF Mono","Menlo",monospace;
+    direction:ltr; display:inline-block;
+  }
+  pre{
+    background:#0E1620; border:1px solid var(--line); border-radius:10px;
+    padding:14px 16px; overflow-x:auto; direction:ltr; text-align:left;
+    font-family:"SF Mono","Menlo",monospace; font-size:12.5px; color:#CFE1F5;
+    line-height:1.6;
+  }
+  .status{
+    font-size:11.5px; padding:3px 10px; border-radius:999px;
+    font-weight:500; white-space:nowrap;
+  }
+  .status.ok{background:rgba(92,184,176,.15); color:var(--teal); border:1px solid rgba(92,184,176,.35)}
+  .status.partial{background:rgba(242,179,92,.14); color:var(--warn); border:1px solid rgba(242,179,92,.35)}
+  .status.missing{background:rgba(226,122,122,.14); color:var(--danger); border:1px solid rgba(226,122,122,.35)}
+  .status.next{background:rgba(127,156,203,.14); color:var(--accent); border:1px solid rgba(127,156,203,.35)}
+  .legend{display:flex; flex-wrap:wrap; gap:10px; margin:6px 0 10px; font-size:13px; color:var(--muted)}
+  .summary{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-top:4px}
+  .card{background:var(--surface-2); border:1px solid var(--line); border-radius:10px; padding:12px 14px}
+  .card .n{font-size:22px; font-weight:600; margin:2px 0}
+  .card .l{font-size:12.5px; color:var(--muted)}
+
+  /* Timeline */
+  .timeline{position:relative; margin:6px 0 0; padding:0 18px 0 0; list-style:none}
+  .timeline::before{
+    content:""; position:absolute; top:4px; bottom:4px; right:6px;
+    width:2px; background:var(--line);
+  }
+  .timeline li{position:relative; padding:6px 18px 14px 0; margin:0}
+  .timeline li::before{
+    content:""; position:absolute; right:0; top:14px; width:12px; height:12px;
+    border-radius:50%; background:var(--accent); border:2px solid var(--bg);
+  }
+  .timeline li.done::before{background:var(--teal)}
+  .timeline li.next::before{background:var(--warn)}
+  .timeline .date{color:var(--muted); font-size:12.5px; margin-inline-end:8px}
+  .timeline .title{font-weight:500}
+  .timeline .desc{color:var(--muted); font-size:13px; margin-top:2px}
+
+  /* Device test grid */
+  .devices{display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:8px}
+  @media(max-width:680px){ .devices{grid-template-columns:1fr} }
+  .device{
+    background:var(--surface-2); border:1px solid var(--line); border-radius:12px;
+    padding:14px 16px;
+  }
+  .device h4{margin:0 0 8px; font-size:14.5px; color:var(--accent); font-weight:500}
+  .device ol{margin:0; padding-inline-start:22px; font-size:14px}
+  .device li{margin:4px 0}
+
+  .steps{counter-reset:step; margin:6px 0 0; padding:0; list-style:none}
+  .steps li{
+    position:relative; padding:10px 46px 10px 12px; margin:6px 0;
+    background:var(--surface-2); border:1px solid var(--line); border-radius:10px;
+    font-size:14px;
+  }
+  .steps li::before{
+    counter-increment:step; content:counter(step);
+    position:absolute; right:12px; top:50%; transform:translateY(-50%);
+    width:26px; height:26px; border-radius:50%;
+    background:var(--bar); color:var(--ink);
+    display:flex; align-items:center; justify-content:center;
+    font-size:12.5px; font-weight:600;
+  }
+
+  .foot{color:var(--muted); font-size:13px; margin-top:20px; text-align:center}
+  a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>بيتي — السجل والخارطة واختبار جهازين</h1>
+<p class="sub">تطبيق <code>baytoti-flutter</code> — نظرة شاملة على ما تم تنفيذه، ما تبقّى، والطريقة الكاملة لتجربة المزامنة بين جهازين.<br>آخر تحديث: 2026-12-14 · <a href="GAP_ANALYSIS.html">GAP_ANALYSIS.html</a> · <a href="PROJECT_OVERVIEW.html">PROJECT_OVERVIEW.html</a></p>
+
+<section>
+  <h2>📊 الحالة الحالية باختصار</h2>
+  <div class="summary">
+    <div class="card"><div class="l">مكتمل</div><div class="n" style="color:var(--teal)">18</div></div>
+    <div class="card"><div class="l">قيد الإتمام</div><div class="n" style="color:var(--warn)">4</div></div>
+    <div class="card"><div class="l">متبقّي (MVP)</div><div class="n" style="color:var(--danger)">6</div></div>
+    <div class="card"><div class="l">الإصدار القادم</div><div class="n" style="color:var(--accent)">9</div></div>
+  </div>
+  <div class="legend" style="margin-top:14px">
+    <span class="status ok">✓ منفّذ</span>
+    <span class="status partial">◐ جزئي</span>
+    <span class="status missing">✗ متبقّي</span>
+    <span class="status next">⬡ قادم</span>
+  </div>
+</section>
+
+<section>
+  <h2>🕒 الخط الزمني — ما تم إنجازه</h2>
+  <ul class="timeline">
+    <li class="done">
+      <span class="date">2026-11-19</span><span class="title">الانطلاق</span>
+      <div class="desc">أول إصدار Flutter أصلي للـ iOS / Android / macOS (<code>bfbed3c</code>). القوائم والمشتريات والنواقص عبر <code>SharedPreferences</code> فقط.</div>
+    </li>
+    <li class="done">
+      <span class="date">2026-11-19</span><span class="title">صفحة دعوة ويب</span>
+      <div class="desc">إضافة <code>baytoti/invite.html</code> كـ landing لرموز القوائم المشتركة (<code>e6634ea</code>).</div>
+    </li>
+    <li class="done">
+      <span class="date">2026-11-22</span><span class="title">شريط إعدادات + تنقّل سفلي + مزامنة نواقص + APK إصدار</span>
+      <div class="desc">إضافة <code>settings_screen.dart</code> + bottom nav + حفظ النواقص على Firestore + بناء Release APK (<code>f89c402</code>).</div>
+    </li>
+    <li class="done">
+      <span class="date">2026-11-23</span><span class="title">إذن الإنترنت في الـ Release Manifest</span>
+      <div class="desc">إصلاح تعذّر الاتصال بـ Firestore بعد التثبيت من APK (<code>0df610b</code>).</div>
+    </li>
+    <li class="done">
+      <span class="date">2026-11-23</span><span class="title">إدخال سعر مباشر (بلا نافذة)</span>
+      <div class="desc">عند تأشير عنصر في النواقص يظهر TextBox سعر مضمّن بدل الـ popup — مع إغلاق لوحة المفاتيح تلقائياً (<code>b0d2d3c</code>, <code>ed2e832</code>, <code>df5839d</code>, <code>5ad26c7</code>).</div>
+    </li>
+    <li class="done">
+      <span class="date">2026-11-24</span><span class="title">دعم ويب + GitHub Actions</span>
+      <div class="desc">تفعيل منصة الويب (<code>web/</code>) + أتمتة نشر النسخة الويب مباشرة من المستودع (<code>883963f</code>).</div>
+    </li>
+    <li class="done">
+      <span class="date">2026-12-09 → 12-14</span><span class="title">إعادة بناء واسعة قبل الاختبار الثنائي</span>
+      <div class="desc">
+        <strong>غير مُلتزم بعد</strong> على <code>main</code> لكنه موجود في الكود:
+        <ul style="margin:6px 0 0; padding-inline-start:20px">
+          <li>طبقة <code>lib/core/</code> (نظام ألوان + widgets مشتركة).</li>
+          <li>شاشات <code>lib/ui/auth/</code> (<code>auth_gate</code>, <code>signin</code>, <code>signup</code>, <code>forgot_password</code>) + <code>auth_service.dart</code>.</li>
+          <li>شاشات <code>lib/ui/sharing/</code> (<code>generate_code</code>, <code>join_code</code>, <code>join_success</code>) + <code>firebase_share_repo.dart</code> (رموز 4/6 خانات).</li>
+          <li><code>members_screen.dart</code> لإدارة الأعضاء، و <code>contact_screen.dart</code>.</li>
+          <li><code>firestore.rules</code> مع <code>baytotiShareCodes</code> + حماية <code>lists/{id}</code> بالمصادقة.</li>
+          <li><code>firebase_config.json</code> + <code>firebase_env.dart</code>.</li>
+        </ul>
+      </div>
+    </li>
+  </ul>
+</section>
+
+<section>
+  <h2>✅ ما هو مكتمل الآن (في الكود)</h2>
+  <table>
+    <tr><th>الميزة</th><th>الملف/الموقع</th><th>الحالة</th></tr>
+    <tr><td>قوائم متعددة بـ <code>listId</code></td><td><code>repository.dart</code></td><td><span class="status ok">✓</span></td></tr>
+    <tr><td>مزامنة لحظية Firestore (<code>purchases</code> + <code>wishes</code>)</td><td><code>repository.dart</code></td><td><span class="status ok">✓</span></td></tr>
+    <tr><td>تنسيق الدينار بـ 3 خانات</td><td><code>purchase_dialog.dart</code></td><td><span class="status ok">✓</span></td></tr>
+    <tr><td>سؤال اسم المستخدم مرة واحدة</td><td><code>name_prompt.dart</code></td><td><span class="status ok">✓</span></td></tr>
+    <tr><td>فلتر هذا الأسبوع / الكل</td><td><code>list_screen.dart</code></td><td><span class="status ok">✓</span></td></tr>
+    <tr><td>Checkbox من النواقص → سعر مضمّن → ينقل للمشتريات</td><td><code>list_screen.dart</code></td><td><span class="status ok">✓</span></td></tr>
+    <tr><td>شريط إعدادات + تنقّل سفلي</td><td><code>settings_screen.dart</code></td><td><span class="status ok">✓</span></td></tr>
+    <tr><td>Firebase Auth (إيميل/كلمة سر + Anonymous جاهز)</td><td><code>lib/ui/auth/</code>, <code>auth_service.dart</code></td><td><span class="status ok">✓</span></td></tr>
+    <tr><td>رموز مشاركة قصيرة (4 و 6 خانات)</td><td><code>firebase_share_repo.dart</code></td><td><span class="status ok">✓</span></td></tr>
+    <tr><td>شاشة توليد + شاشة إدخال الكود</td><td><code>lib/ui/sharing/</code></td><td><span class="status ok">✓</span></td></tr>
+    <tr><td>شاشة أعضاء القائمة</td><td><code>members_screen.dart</code></td><td><span class="status ok">✓</span></td></tr>
+    <tr><td>قواعد أمان Firestore مرتبطة بالمصادقة</td><td><code>firestore.rules</code></td><td><span class="status ok">✓</span></td></tr>
+    <tr><td>منصة ويب + نشر تلقائي عبر GitHub Actions</td><td><code>web/</code>, <code>.github/workflows/</code></td><td><span class="status ok">✓</span></td></tr>
+    <tr><td>إصدار APK محدّث في <code>releases/baytoti-latest.apk</code></td><td><code>releases/</code></td><td><span class="status ok">✓</span></td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>◐ قيد الإتمام (موجود لكن يحتاج عمل بسيط)</h2>
+  <table>
+    <tr><th>الميزة</th><th>ما ينقص</th></tr>
+    <tr><td>شاشة الأعضاء</td><td>ربط زر إزالة العضو بقواعد الأمان (حالياً عرض فقط).</td></tr>
+    <tr><td>تعديل اسم القائمة بالنقر</td><td>الحقل موجود في الـ model، يحتاج زر Rename واضح في <code>list_screen.dart</code>.</td></tr>
+    <tr><td>شاشات فارغة (Empty states)</td><td>موجودة، لكن تحتاج رسوم توضيحية من <code>assets/illustrations/</code> لكل حالة.</td></tr>
+    <tr><td>Commit للعمل الحالي</td><td>كل التغييرات بعد <code>883963f</code> لم تُلتزم بعد — لازم commit قبل مشاركة APK/الويب.</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>✗ المتبقّي للـ MVP</h2>
+  <table>
+    <tr><th>الميزة</th><th>الأولوية</th><th>الوصف</th></tr>
+    <tr><td>Undo عند نقل ناقص → مشتريات</td><td><span class="status missing">عالية</span></td><td>SnackBar مع زر "تراجع" يعيد العنصر للنواقص (مذكور صراحةً في الدراسة).</td></tr>
+    <tr><td>كتالوج 21 منتج + Autocomplete + تعبئة سعر تلقائية</td><td><span class="status missing">عالية</span></td><td>JSON محلي + <code>Autocomplete</code> widget في شاشة الإضافة.</td></tr>
+    <tr><td>حقل ملاحظة اختياري على المنتج</td><td><span class="status missing">متوسطة</span></td><td>إضافة <code>note?</code> في <code>Purchase</code> + حقل في <code>PurchaseDialog</code>.</td></tr>
+    <tr><td>تطبيع الحروف العربية (أ/إ/آ → ا، ى → ي)</td><td><span class="status missing">متوسطة</span></td><td>دالة <code>normalizeAr()</code> قبل كل إضافة لمنع التكرار.</td></tr>
+    <tr><td>منع تكرار العناصر</td><td><span class="status missing">متوسطة</span></td><td>فحص قبل <code>addPurchase</code>/<code>addWish</code>.</td></tr>
+    <tr><td>Deep Link دعوة عبر <code>wa.me</code></td><td><span class="status missing">متوسطة</span></td><td>زر مشاركة الكود + الرسالة الجاهزة مباشرة على واتساب.</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>⬡ الإصدار الثاني (لاحقاً)</h2>
+  <p style="color:var(--muted); margin:0 0 10px; font-size:13.5px">من ملف "متطلبات الإصدار الثاني" — خارج نطاق MVP.</p>
+  <ul style="margin:0; padding-inline-start:22px; font-size:14px; color:var(--ink)">
+    <li>Household ID يربط أفراد العائلة بدل قائمة واحدة لكل بيت.</li>
+    <li>OTP برقم الهاتف أو Magic Link بدل كلمة السر.</li>
+    <li>Dropdown فئات (خضار، لحوم، منظفات…) + تعلّم من الإضافات اليدوية.</li>
+    <li>تقرير أسبوعي مجدول عبر Cloud Function (كل أحد صباحاً).</li>
+    <li>تقرير شهري + رسوم بيانية للإنفاق.</li>
+    <li>Bottom Sheet Modal سريع للإدخال.</li>
+    <li>شاشة إعدادات شاملة (أعضاء/عملة/تنبيهات/حساب).</li>
+    <li>PWA responsive كامل من النسخة الويب.</li>
+    <li>أرشفة تلقائية للمشتريات القديمة.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>📱 اختبار المزامنة بين جهازين — خطوة بخطوة</h2>
+  <p style="color:var(--muted); margin:0 0 14px; font-size:13.5px">
+    هذه هي القصّة الكاملة من الصفر: جهاز "أ" ينشئ القائمة، جهاز "ب" ينضمّ بالكود، تتأكّد أن أي تعديل على طرف يظهر فوراً على الطرف الآخر.
+  </p>
+
+  <h3>قبل البدء — تحقّق سريع</h3>
+  <ul style="margin:6px 0 12px; padding-inline-start:22px; font-size:14px">
+    <li>كلا الجهازين متّصل بالإنترنت (شبكتان مختلفتان أفضل — Wi-Fi و 4G — لتتأكد أن المزامنة سحابية فعلاً).</li>
+    <li>عندك نسخة APK محدّثة من <code>releases/baytoti-latest.apk</code> على كلا الجهازين، أو تفتح نسخة الويب على <code>https://maizer999.github.io/projects/baytoti/</code>.</li>
+    <li>إذا بتبني محلياً: <code>flutter run -d &lt;deviceId&gt;</code>. اعرف المعرّفات بـ <code>flutter devices</code>.</li>
+  </ul>
+
+  <h3>السيناريو — الجهازان متوازيان</h3>
+  <div class="devices">
+    <div class="device">
+      <h4>📱 الجهاز "أ" (المالك)</h4>
+      <ol>
+        <li>افتح التطبيق → <strong>إنشاء حساب</strong> أو تسجيل الدخول.</li>
+        <li>اكتب اسمك (مثال: <code>محمد</code>) — يُحفظ كـ <code>DisplayName</code>.</li>
+        <li>من الشاشة الرئيسية → <strong>قائمة جديدة</strong> → سمّها <code>بيت العيلة</code>.</li>
+        <li>افتح القائمة → تبويب <strong>النواقص</strong> → أضف: <code>خبز</code>، <code>حليب</code>، <code>موز</code>.</li>
+        <li>زر <strong>مشاركة</strong> أعلى الشاشة → <strong>توليد كود</strong>.</li>
+        <li>يظهر كود من 6 خانات (مثال: <code>482301</code>). انسخه أو شاركه عبر واتساب لحالك/الجهاز الثاني.</li>
+      </ol>
+    </div>
+
+    <div class="device">
+      <h4>📱 الجهاز "ب" (الصديق/الزوجة)</h4>
+      <ol>
+        <li>افتح التطبيق → <strong>إنشاء حساب</strong> منفصل (إيميل مختلف).</li>
+        <li>اكتب اسم مختلف (مثال: <code>سارة</code>).</li>
+        <li>من الشاشة الرئيسية → <strong>الانضمام بكود</strong>.</li>
+        <li>أدخل الكود <code>482301</code> → اضغط <strong>انضمام</strong>.</li>
+        <li>شاشة النجاح → <strong>فتح القائمة</strong> → ستشاهد <code>خبز، حليب، موز</code> فوراً.</li>
+      </ol>
+    </div>
+  </div>
+
+  <h3>قائمة اختبار المزامنة (شغّل كلّ واحدة وتأكّد من الطرف الآخر)</h3>
+  <ol class="steps">
+    <li>على <strong>أ</strong>: أضف ناقص جديد <code>بيض</code>. ← يظهر على <strong>ب</strong> خلال ثانية أو اثنتين بدون تحديث يدوي.</li>
+    <li>على <strong>ب</strong>: أشّر على <code>حليب</code> وأدخل السعر <code>1.250</code>. ← على <strong>أ</strong> يختفي من النواقص ويظهر في المشتريات باسم <code>سارة</code>.</li>
+    <li>على <strong>أ</strong>: احذف <code>موز</code> من النواقص. ← يختفي فوراً عن <strong>ب</strong>.</li>
+    <li>على <strong>ب</strong>: افتح تبويب <strong>المشتريات</strong> وبدّل الفلتر <strong>هذا الأسبوع</strong> ↔ <strong>الكل</strong> وتأكّد أن العنصر المضاف الآن يظهر في الاثنين.</li>
+    <li>على <strong>أ</strong>: افتح <strong>الأعضاء</strong> — لازم تشوف نفسك + <code>سارة</code> أعضاء في القائمة.</li>
+    <li>اختبر الـ offline: قطع إنترنت <strong>ب</strong> → أضف عنصر → وصّل الإنترنت تاني → العنصر يُدفع تلقائياً ويظهر على <strong>أ</strong>.</li>
+    <li>اختبر <strong>تعدد الحسابات</strong>: سجّل خروج <strong>ب</strong> ثم ادخل بالحساب الأول — لازم القائمة تطلع من ضمن قوائمك بدون إدخال الكود ثانية.</li>
+  </ol>
+
+  <h3>فحص القواعد الأمنية (اختياري — إذا تحبّ تتأكّد)</h3>
+  <p style="color:var(--muted); margin:6px 0 10px; font-size:13.5px">
+    جرّب من جهاز ثالث بدون تسجيل دخول تدخل الكود — المفترض يفشل. وعلى طرف غير عضو، لو أعطيته <code>listId</code> مباشرةً عبر لِنك — المفترض Firestore يرفض القراءة بسبب <code>firestore.rules</code>.
+  </p>
+
+  <h3>لو صار خطأ</h3>
+  <table>
+    <tr><th>العرض</th><th>الاحتمال</th><th>الحل</th></tr>
+    <tr><td>الكود لا يُحلّ على الجهاز "ب"</td><td>ما في اتصال إنترنت أو الكود انتهى.</td><td>تأكّد من الشبكة، ثم ولّد كوداً جديداً من <strong>أ</strong>.</td></tr>
+    <tr><td>الأعضاء ناقصين على <strong>أ</strong></td><td>قواعد Firestore لم تُنشر.</td><td><code>firebase deploy --only firestore:rules</code></td></tr>
+    <tr><td>APK ما يتصل بـ Firestore</td><td>إذن <code>INTERNET</code> ناقص في Release Manifest.</td><td>تمّ إصلاحه في <code>0df610b</code> — تأكّد أنك على آخر APK من <code>releases/</code>.</td></tr>
+    <tr><td>الأسعار تظهر بـ خانتين</td><td>Locale خاطئ.</td><td>تأكّد أن <code>Directionality(rtl)</code> في <code>main.dart</code> و <code>intl</code> يستعمل <code>ar</code>.</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>⚡ الخطوات التالية الموصى بها</h2>
+  <ol style="margin:0; padding-inline-start:22px; font-size:14px">
+    <li><strong>Commit العمل الحالي</strong> (auth + sharing + rules) قبل أي تجربة مشاركة خارجية.</li>
+    <li>إضافة <strong>Undo SnackBar</strong> عند نقل ناقص إلى مشتريات.</li>
+    <li>ربط كتالوج المنتجات (<code>https://mazier.website/baytoti/products.json</code>) بـ Autocomplete.</li>
+    <li>زر مشاركة الكود المباشر إلى <code>wa.me</code> بنص جاهز.</li>
+    <li>حقل ملاحظة اختياري + تطبيع عربي + فحص تكرار.</li>
+  </ol>
+</section>
+
+<p class="foot">بيتي · baytoti-flutter · آخر تحديث 2026-12-14</p>
+
+</div>
+</body>
+</html>

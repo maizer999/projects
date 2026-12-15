@@ -222,6 +222,40 @@ class _ListScreenState extends State<ListScreen> {
       ..showSnackBar(SnackBar(content: Text(msg)));
   }
 
+  Future<void> _deleteWishWithUndo(WishItem w) async {
+    await widget.repo.deleteWish(widget.listId, w.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('تم حذف "${w.itemName}"'),
+          action: SnackBarAction(
+            label: 'تراجع',
+            textColor: Colors.white,
+            onPressed: () => widget.repo.addWish(widget.listId, w),
+          ),
+        ),
+      );
+  }
+
+  Future<void> _deletePurchaseWithUndo(Purchase p) async {
+    await widget.repo.deletePurchase(widget.listId, p.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('تم حذف "${p.itemName}"'),
+          action: SnackBarAction(
+            label: 'تراجع',
+            textColor: Colors.white,
+            onPressed: () => widget.repo.addPurchase(widget.listId, p),
+          ),
+        ),
+      );
+  }
+
   Future<void> _editPurchase(Purchase p) async {
     final updated = await showDialog<Purchase>(
       context: context,
@@ -702,7 +736,7 @@ class _ListScreenState extends State<ListScreen> {
       primary: context.bPrimary,
       onCheck: (price) => _convertNeedViaCheckbox(w, price: price),
       onDelete: () => _confirmDelete(
-        onConfirm: () => widget.repo.deleteWish(widget.listId, w.id),
+        onConfirm: () => _deleteWishWithUndo(w),
       ),
       cardBuilder: ({required Widget child}) => _itemCard(child: child),
       deleteButton: ({required VoidCallback onTap}) => _iconBtn(
@@ -925,8 +959,7 @@ class _ListScreenState extends State<ListScreen> {
             icon: Icons.delete_outline_rounded,
             danger: true,
             onTap: () => _confirmDelete(
-              onConfirm: () =>
-                  widget.repo.deletePurchase(widget.listId, p.id),
+              onConfirm: () => _deletePurchaseWithUndo(p),
             ),
           ),
         ],

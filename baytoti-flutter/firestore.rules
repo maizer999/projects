@@ -1,0 +1,41 @@
+rules_version = '2';
+
+// Open-by-listId model (matches the pre-Firebase PHP behaviour):
+// anyone signed in anonymously can read/write a list if they know its id,
+// and anyone can resolve a share code → listId.
+//
+// To tighten later (per-member allowlist), replace the `signedIn()` check on
+// /lists/{listId}/** with a membership check against the list doc's members[].
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Short share codes → { listId, createdBy, length }
+    match /baytotiShareCodes/{code} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+                    && request.resource.data.listId is string
+                    && request.resource.data.length is int
+                    && request.resource.data.createdBy == request.auth.uid;
+      allow delete: if signedIn()
+                    && resource.data.createdBy == request.auth.uid;
+      allow update: if false;
+    }
+
+    // Lists: anyone signed in who knows the id can read/write.
+    match /lists/{listId} {
+      allow read, write: if signedIn();
+
+      match /purchases/{purchaseId} {
+        allow read, write: if signedIn();
+      }
+
+      match /wishes/{wishId} {
+        allow read, write: if signedIn();
+      }
+    }
+  }
+}
